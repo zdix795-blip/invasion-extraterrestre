@@ -19,7 +19,7 @@ Download the full mod (script, 3D models, textures, sounds) from gta6-mods.fr. T
 
 ## Fichiers / Files
 
-- `invasion.luau` : le script du mod / the mod script
+- `invasion.luau` : le script commun (V1.3), base des chapitres 2 et 3 / the common script (V1.3), base for chapters 2 and 3
 - `creer_ztyp.py` : écrit de zéro les fichiers `.ztyp` du mod (environ 1 Ko, une seule pièce par fichier) / writes the mod's `.ztyp` files from scratch (about 1 KB, one single model each)
 
 By kiki & zdix, made with the help of an AI.
