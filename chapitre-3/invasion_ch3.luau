@@ -321,8 +321,46 @@ do -- affichage
                 centre(U.titre, h * 0.40, 84, a) centre(U.petit, h * 0.40 + 96, 40, a)
             end
             if U.info_t > 0 then centre(U.info, h * 0.79, 40, math.min(1, U.info_t)) end
-            if U.touche ~= "" then centre(U.touche, h * 0.72, 40, 1, { 140, 255, 235 }) end
+            if U.touche ~= "" and not U.question then centre(U.touche, h * 0.72, 40, 1, { 140, 255, 235 }) end
             if U.but ~= "" then D.rect(w * 0.035 - 14, h * 0.06 - 8, D.measure(U.but, 38) + 28, 58, { 0, 0, 0, 0.45 }) ecrire(U.but, w * 0.035 + 2, h * 0.06 + 2, { size = 38, color = { 0, 0, 0, 0.8 } }) ecrire(U.but, w * 0.035, h * 0.06, { size = 38, color = { 140, 255, 235, 1 } }) end
+            if U.code then -- le code revele, en haut de l'ecran
+                local c, g = 118, 14
+                local l = #U.code * (c + g) - g
+                local x, y = w / 2 - l / 2, h * 0.20
+                local f = math.max(l + 48, 640)
+                D.rect(w / 2 - f / 2, y - 60, f, c + (if #U.code > 1 then 118 else 76), { 4, 10, 14, 0.82 })
+                centre(U.code_titre, y - 48, 30, 1, { 140, 255, 235 })
+                local p = D.picture("sounds/kiki/chapitre3_symboles.png")
+                for i, n in U.code do
+                    local xx = x + (i - 1) * (c + g)
+                    if p then D.image(p, xx, y, c, c, { 255, 255, 255, 1 }, { (n - 1) / 8, 0, n / 8, 1 }) end
+                    if #U.code > 1 then ecrire(tostring(i), xx + c / 2, y + c + 8, { size = 34, align = "center", color = { 225, 245, 255, 1 } }) end
+                end
+            end
+            if U.cristaux then -- les cristaux a toucher, de gauche a droite en entrant
+                local c, g = 84, 18
+                local l = 5 * (c + g) - g
+                local x, y = w / 2 - l / 2, h * 0.20
+                D.rect(w / 2 - 370, y - 60, 740, c + 84, { 4, 10, 14, 0.82 })
+                centre(T("De gauche à droite, vus depuis l'entrée", "From left to right, as seen from the entrance"), y - 48, 30, 1, { 140, 255, 235 })
+                for i = 1, 5 do
+                    local xx = x + (i - 1) * (c + g)
+                    D.rect(xx, y, c, c, if U.cristaux[i] then { 255, 205, 60, 1 } else { 30, 44, 50, 1 })
+                    ecrire(tostring(i), xx + c / 2, y + 20, { size = 40, bold = true, align = "center", color = if U.cristaux[i] then { 4, 10, 14, 1 } else { 120, 140, 145, 1 } })
+                end
+            end
+            if U.question then -- oui ou non
+                local l, e = math.max(760, D.measure(U.question.titre, 44) + 100), 250
+                local x, y = w / 2 - l / 2, h * 0.36
+                D.rect(x - 3, y - 3, l + 6, e + 6, { 140, 255, 235, 0.9 }) D.rect(x, y, l, e, { 4, 10, 14, 0.96 })
+                centre(U.question.titre, y + 30, 44, 1)
+                for i, m in { T("Oui", "Yes"), T("Non", "No") } do
+                    local bx, choisi = w / 2 - 320 + (i - 1) * 340, U.question.choix == i
+                    D.rect(bx, y + 108, 300, 70, if choisi then { 140, 255, 235, 1 } else { 30, 44, 50, 1 })
+                    ecrire(m, bx + 150, y + 122, { size = 40, bold = choisi, align = "center", color = if choisi then { 4, 10, 14, 1 } else { 225, 245, 255, 1 } })
+                end
+                centre(T("Flèches : choisir     Entrée ou clic : valider", "Arrows: choose     Enter or click: confirm"), y + 200, 26, 0.85)
+            end
             if U.vie then
                 local x, y, l = w * 0.035, h * 0.915, w * 0.16
                 D.rect(x - 2, y - 2, l + 4, 16, { 0, 0, 0, 0.6 }) D.rect(x, y, l * math.clamp(U.vie, 0, 1), 12, if U.vie < 0.35 then { 255, 70, 60, 1 } else { 90, 235, 215, 1 })
@@ -593,10 +631,12 @@ local function chemin(a: number, b: number): (number?, number) -- prochaine case
     return nil, 99
 end
 function J.presse(): boolean -- la touche d'action
+    if U.question then return false end
     if J.bot_e then J.bot_e = false return true end
     return vise.input.just_pressed("E") or vise.input.pad_just_pressed("X")
 end
 function J.autre(): boolean
+    if U.question then return false end
     if J.bot_f then J.bot_f = false return true end
     return vise.input.just_pressed("F") or vise.input.just_pressed("RIGHT") or vise.input.pad_just_pressed("Y") or vise.input.pad_just_pressed("DPAD_RIGHT")
 end
@@ -615,7 +655,7 @@ function J.regard(cap: number) -- tourne la camera du jeu vers un cap, par les c
     return e
 end
 function J.blesser(k: number)
-    if J.mort or (J.abri or 0) > 0 then return end
+    if J.mort or (J.abri or 0) > 0 or U.question then return end
     U.vie = (U.vie or 1) - k U.rouge = 1 J.repos = 0
     call("CAMERA::SHAKE_GAMEPLAY_CAM", "i32,f32->", signe(vise.joaat("LARGE_EXPLOSION_SHAKE")), 0.10)
     if U.vie <= 0 then J.mort = true end
@@ -948,10 +988,39 @@ function J.pas(): (number, number, number)
     lampe(U.p[1] - O[1], U.p[2] - O[2], U.p[3] - O[3] + 0.5, 215, 228, 255, 7, 42) -- le personnage reste lisible
     J.pistolet(dt) J.voler_traits(dt) J.vivre(dt, x, y) J.portes(dt, x, y)
     if z < -5 and not J.tombe then J.mort = true J.chute = true end
-    if J.mort then local c = J.chute J.chute = false J.retour(if c then T("Tu es tombé... Mémorise bien le chemin.", "You fell... Memorize the path.") else nil) J.rejouer = true return J.moi() end
+    if U.question or (J.calme or 0) > 0 then
+        J.calme = math.max(0, (J.calme or 0) - dt)
+        for _, n in J.tirs do pcall(vise.native.call, "PAD::DISABLE_CONTROL_ACTION", "i32,u32,b->", 0, n, false) end
+    end
+    if J.mort then U.question = nil local c = J.chute J.chute = false J.retour(if c then T("Tu es tombé... Mémorise bien le chemin.", "You fell... Memorize the path.") else nil) J.rejouer = true return J.moi() end
     return x, y, z
 end
 function J.reussi(s: string) U.son("c3_juste", 0.9) U.dire(s, 5) end
+-- ------------------------------------------------------------ l'aide : "Voulez-vous reveler ... ?" apres 30 s sur une enigme
+J.tirs = {} for _, n in { "INPUT_ATTACK", "INPUT_ATTACK2", "INPUT_JUMP", "INPUT_MELEE_ATTACK_LIGHT", "INPUT_ENTER" } do table.insert(J.tirs, vise.joaat(n)) end
+J.attente, J.relance = 30, 60 -- secondes sur l'enigme avant la question, puis apres un "non"
+function J.demander(titre: string): number? -- la question a l'ecran ; rend 1 (oui) ou 2 (non) une fois choisi
+    local I, q = vise.input, U.question
+    if not q then q = { choix = 1, t = 0.0, titre = titre } U.question = q U.son("c3_note3", 0.6) end
+    q.t += U.dt
+    if I.just_pressed("LEFT") or I.pad_just_pressed("DPAD_LEFT") then q.choix = 1 U.son("c3_note1", 0.4) end
+    if I.just_pressed("RIGHT") or I.pad_just_pressed("DPAD_RIGHT") then q.choix = 2 U.son("c3_note1", 0.4) end
+    if q.t > 0.5 and (I.just_pressed("ENTER") or I.just_pressed(0x01) or I.pad_just_pressed("A")) then U.question = nil J.calme, J.abri = 0.4, math.max(J.abri or 0, 1.5) return q.choix end
+    return nil
+end
+function J.aide(titre: string): any return { reste = J.attente, vue = false, titre = titre } end
+function J.proposer(a: any, actif: boolean): boolean -- a chaque image ; rend vrai une fois la solution demandee
+    if a.vue then return true end
+    if not actif then U.question = nil return false end
+    a.reste -= U.dt
+    if a.reste <= 0 then
+        local r = J.demander(a.titre)
+        if r == 1 then a.vue = true U.son("c3_juste", 0.9) elseif r == 2 then a.reste = J.relance end
+    end
+    return a.vue
+end
+function J.sans_aide() U.code, U.cristaux, U.question = nil, nil, nil end
+local SOLUTION_FR, SOLUTION_EN = "Voulez-vous que je vous résolve l'énigme ?", "Do you want me to solve the puzzle for you?"
 -- ------------------------------------------------------------ etape 1 : le casier, le labyrinthe, le code
 function J.labyrinthe()
     local d3, d7 = N.portes[3], N.portes[7]
@@ -980,8 +1049,12 @@ function J.labyrinthe()
     U.but = T("Trouve les 4 symboles et leur ordre", "Find the 4 symbols and their order")
     J.cp = { 0, 19, 0 }
     local vus, n = {} :: any, 0
+    local aide = J.aide(T(SOLUTION_FR, SOLUTION_EN))
+    U.code_titre = T("Le code, de gauche à droite", "The code, from left to right")
     while true do
         local x, y = J.pas()
+        local devant = dist(x, y, -7.4, 52) < 2.0
+        U.code = if J.proposer(aide, devant) and devant then J.code else nil
         for i, p in J.plaques do
             local d = dist(x, y, p.x - 1.2, p.y)
             if d < 9 then lampe(p.x - 0.9, p.y, 1.9, 110, 255, 235, 3.5, 24) end
@@ -1002,22 +1075,39 @@ function J.labyrinthe()
         end
         pose(J.choix, -5.97, 52 - (J.curseur - 2.5) * 0.76, 1.5, 0, 0, -pi / 2)
     end
+    J.sans_aide()
     montrer(J.choix, false) J.oter_a() J.charger_b() d7.ferme = false
     J.reussi(T("Le code est bon. La porte s'ouvre.", "The code is right. The door opens."))
 end
 -- ------------------------------------------------------------ etape 2 : le laboratoire, les cinq cristaux
+function J.solution(): any -- les cristaux a toucher, d'apres ceux qui brillent maintenant
+    for m = 0, 31 do
+        local l, s = { J.lum[1], J.lum[2], J.lum[3], J.lum[4], J.lum[5] }, {}
+        for i = 1, 5 do
+            s[i] = math.floor(m / 2 ^ (i - 1)) % 2 == 1
+            if s[i] then for _, k in { i, i % 5 + 1, (i - 2) % 5 + 1 } do l[k] = not l[k] end end
+        end
+        if l[1] and l[2] and l[3] and l[4] and l[5] then return s end
+    end
+    return nil
+end
 function J.laboratoire()
     local d = N.portes[14]
     d.ferme, d.dit = true, T("Pas d'énergie. Les cinq cristaux doivent briller ensemble.", "No power. All five crystals must glow together.")
     J.cp = { -8, 57.6, 0 }
     U.but = T("Rejoins le laboratoire", "Reach the laboratory")
+    local aide = J.aide(T(SOLUTION_FR, SOLUTION_EN))
     while true do
         local x, y = J.pas()
+        local sol = nil :: any
+        if J.proposer(aide, y > 57.5) then sol = J.solution() end
+        U.cristaux = if y > 57.5 then sol else nil
         if y > 57.5 then U.but = T("Allume les 5 cristaux. Chacun agit aussi sur ses voisins.", "Light all 5 crystals. Each one also flips its neighbours.") end
+        if U.cristaux then U.but = T("Touche les cristaux jaunes", "Touch the yellow crystals") end
         for i, p in J.pyl do
-            if J.lum[i] then lampe(p.x, p.y, 2.6, 110, 250, 255, 5, 60) end
+            if sol and sol[i] then lampe(p.x, p.y, 3.4, 255, 190, 40, 7, 500 + 350 * sin(J.t * 6)) elseif J.lum[i] then lampe(p.x, p.y, 2.6, 110, 250, 255, 5, 60) end
             if dist(x, y, p.x, p.y) < 1.7 then
-                U.touche = T("E : toucher le cristal", "E: touch the crystal")
+                U.touche = if sol and not sol[i] then T("Pas ce cristal", "Not this crystal") else T("E : toucher le cristal", "E: touch the crystal")
                 if J.presse() then
                     for _, k in { i, i % 5 + 1, (i - 2) % 5 + 1 } do J.lum[k] = not J.lum[k] montrer(J.pyl[k].on, J.lum[k]) montrer(J.pyl[k].off, not J.lum[k]) end
                     U.son("c3_note" .. i, 0.9)
@@ -1027,6 +1117,7 @@ function J.laboratoire()
         end
         if J.lum[1] and J.lum[2] and J.lum[3] and J.lum[4] and J.lum[5] then break end
     end
+    J.sans_aide()
     d.ferme = false J.reussi(T("L'énergie revient. La cité est ouverte.", "Power restored. The city is open."))
 end
 -- ------------------------------------------------------------ etape 3 : le pont a retenir
@@ -1035,15 +1126,17 @@ function J.cite()
     local montre, i0, vu, fini, casse = 0.0, 0, false, false, nil :: any
     J.rejouer = false
     local surl = nil :: any
+    local aide = J.aide(T(SOLUTION_FR, SOLUTION_EN))
     while true do
         local x, y = J.pas()
+        local revele = J.proposer(aide, y > 106.5 and y < 111.4)
         if y > 74 and y < 90 then J.cp = { -8, 75, 0 } elseif y > 98 and y < 111 then J.cp = { -8, 103, 0 } end
         if J.rejouer then J.rejouer = false vu = false montre = 0
             if casse then pose(casse.a, casse.x, casse.y, 0) if casse.a.h then call("ENTITY::SET_ENTITY_COLLISION", "h,b,b,b->", casse.a.h, true, true, false) end montrer(casse.a, true) montrer(J.rouge_d, false) casse = nil end
         end
         if y > 106.5 and y < 111.6 then
             U.but = T("Une seule route tient. Mémorise les dalles qui s'allument.", "Only one path holds. Memorize the tiles that light up.")
-            if not vu then vu = true montre = 0.001 i0 = 0 elseif montre <= 0 then U.touche = T("E : revoir le chemin", "E: see the path again") if J.presse() then montre = 0.001 i0 = 0 end end
+            if not vu then vu = true montre = 0.001 i0 = 0 elseif revele then U.but = T("Suis les dalles allumées", "Follow the lit tiles") elseif montre <= 0 and not U.question then U.touche = T("E : revoir le chemin", "E: see the path again") if J.presse() then montre = 0.001 i0 = 0 end end
         end
         if montre > 0 then
             montre += U.dt
@@ -1074,8 +1167,10 @@ function J.cite()
             if casse.t > 0.35 and casse.a.h and not casse.lache then casse.lache = true call("ENTITY::SET_ENTITY_COLLISION", "h,b,b,b->", casse.a.h, false, false, false) end
             if casse.t < 0.1 then casse.lache = false end
         end
+        if revele and montre <= 0 then for k = 1, 6 do local d = J.dalles[k][J.route[k]] montrer(d.l, true) end end -- la route reste allumee
         if y > 135.2 then break end
     end
+    J.sans_aide() for k = 1, 6 do montrer(J.dalles[k][J.route[k]].l, false) end
     if surl then montrer(surl.l, false) end
     J.reussi(T("Tu as franchi le gouffre.", "You crossed the chasm."))
 end
@@ -1083,8 +1178,14 @@ end
 function J.portails()
     J.cp = { -8, 134, 0 } J.oter_b() J.charger_c()
     U.but = T("Un seul symbole n'était pas dans ton code : c'est la sortie", "Only one symbol was not in your code: that is the way out")
+    local aide = J.aide(T(SOLUTION_FR, SOLUTION_EN))
+    U.code_titre = T("Prends le portail qui porte ce symbole", "Take the portal with this symbol")
     while true do
         local x, y = J.pas()
+        if J.proposer(aide, true) then
+            U.code = { J.reste[1] } U.but = T("Prends le portail éclairé en vert", "Take the portal lit in green")
+            local b = J.pc[J.pc_bon] lampe(b.x, b.y, 3.6, 90, 255, 110, 8, 700 + 400 * sin(J.t * 6))
+        end
         local q = J.tourner_portails(x, y, J.pc)
         if q then
             if q == J.pc[J.pc_bon] then break end
@@ -1092,6 +1193,7 @@ function J.portails()
             U.dire(T("Mauvais portail. Réfléchis encore.", "Wrong portal. Think again."), 5)
         end
     end
+    J.sans_aide()
     J.sauter(COEUR[1], COEUR[2] - 18, 0)
     J.reussi(T("Le coeur du vaisseau...", "The heart of the ship..."))
 end
@@ -1107,8 +1209,12 @@ function J.reine()
     J.plus = {}
     local touche = nil :: any
     for k = 1, 4 do J.plus[k] = { PIL[k][1], PIL[k][2], 2.4, 5.6, 1.1, function() touche = k end, 1.5 } end
+    local aide = J.aide(T(SOLUTION_FR, SOLUTION_EN))
     while fait < 4 do
         local x, y = J.pas()
+        local revele = J.proposer(aide, true)
+        local pause = U.question ~= nil -- la reine attend la reponse
+        if revele then flash = 0 prochain = 99 U.but = T("Tire sur le pilier qui clignote", "Shoot the flashing pillar") end
         if J.rejouer then J.rejouer = false fait = 0 flash = 0 prochain = 2.5 for k = 1, 4 do montrer(J.eclair[k], false) end for _, h in J.halo do montrer(h, false) end table.clear(cible) attaque = 6 end
         bat += U.dt
         if flash > 0 then -- la suite lumineuse
@@ -1121,6 +1227,12 @@ function J.reine()
         else
             if fait == 0 then prochain -= U.dt if prochain <= 0 then flash = 0.001 end end
             for j = 1, fait do montrer(J.eclair[ordre[j]], true) lampe(PIL[ordre[j]][1], PIL[ordre[j]][2], 5.2, 110, 250, 255, 9, 120) end
+            if revele then
+                local k, on = ordre[fait + 1], J.t % 0.5 < 0.3
+                for j = 1, 4 do if j > fait + 1 then montrer(J.eclair[ordre[j]], false) end end
+                montrer(J.eclair[k], on)
+                if on then lampe(PIL[k][1] * 0.97 + COEUR[1] * 0.03, PIL[k][2] * 0.97 + COEUR[2] * 0.03, 4.9, 255, 200, 60, 16, 900) end
+            end
             if touche then
                 if ordre[fait + 1] == touche then fait += 1 U.son("c3_note" .. fait, 1.2) else
                     fait = 0 prochain = 1.2 U.son("c3_faux", 1.1) U.dire(T("Mauvais ordre. Regarde encore.", "Wrong order. Watch again."), 3) for k = 1, 4 do montrer(J.eclair[k], false) end
@@ -1129,7 +1241,7 @@ function J.reine()
             end
         end
         -- la reine
-        attaque -= U.dt
+        if not pause then attaque -= U.dt end
         if attaque <= 0 then
             attaque = 4.6 - 0.4 * fait anim = 0.001
             U.bruit("grogne" .. math.random(1, 3), O[1] + COEUR[1], O[2] + COEUR[2] + 10, O[3] + 5, 1.6, 12, 90)
@@ -1138,7 +1250,7 @@ function J.reine()
         end
         for i, c in cible do
             if c.t > 0 then
-                c.t -= U.dt
+                if not pause then c.t -= U.dt end
                 pose(J.halo[i], c.x, c.y, 0.06, 0, 0, J.t * 3) montrer(J.halo[i], true)
                 lampe(c.x, c.y, 1.4, 255, 40, 60, 5, 40 + 160 * (1.4 - c.t))
                 if c.t <= 0 then
@@ -1154,6 +1266,7 @@ function J.reine()
         pose(J.bouclier, COEUR[1], COEUR[2], 0, 0, 0, J.t * 0.5)
         lampe(COEUR[1], COEUR[2] - 0.9, 2.2, 235, 190, 255, 6, 60)
     end
+    J.sans_aide()
     J.plus = nil
     U.jouer(J.ri, 0) U.jouer(J.ra, 0) for _, h in J.halo do montrer(h, false) end
     montrer(J.bouclier, false) U.son("c3_juste", 1) U.son("agonie", 1.5) U.boucle(nil, nil, "coeur")
@@ -1677,6 +1790,7 @@ function C3.partir(depuis: number)
     J.oublier_monstres() tout_oublier()
     U.bandes_but, U.bandes, U.secousse, U.blanc, U.paupiere, U.rouge, U.vie = 0, 0, 0, 0, 0, 0, nil
     U.but, U.touche, U.sous, U.titre_t = "", "", "", 0
+    J.sans_aide() J.calme = 0
     J.arme = false
     U.maison = nil
     -- fin du chapitre : le joueur se retrouve sur la plage ; arret : la ou il etait
