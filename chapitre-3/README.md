@@ -1,5 +1,16 @@
 # Invasion extraterrestre, chapitre 3 : L'Enlèvement / Alien Invasion, chapter 3: The Abduction
 
+> **EXIGENCE : le mod KIKI MENU est obligatoire.** Sans lui, ce mod ne fonctionne pas. À installer en premier : [KIKI MENU](https://gta6-mods.fr/kiki-menu/)
+>
+> **REQUIREMENT: the KIKI MENU mod is mandatory.** This mod does not work without it. Install it first: [KIKI MENU](https://gta6-mods.fr/kiki-menu/)
+
+## Installation
+
+1. Installe VODKA et VISE 1.1.0 ou plus récent / Install VODKA and VISE 1.1.0 or newer
+2. Installe / Install [KIKI MENU](https://gta6-mods.fr/kiki-menu/)
+3. Installe ce mod / Install this mod
+4. En jeu, appuie sur F8 pour ouvrir le menu / In game, press F8 to open the menu
+
 **FR** : le vaisseau mère t'enlève. Réveille-toi sur la table d'opération, traverse le vaisseau, résous ses énigmes, affronte la reine, vole le cube et échappe-toi. Les scripts contiennent les chapitres 1, 2 et 3.
 Il faut VODKA, VISE 1.1.0 ou plus récent, et le mod KIKI MENU (F8 ouvre le menu). Le mod complet (scripts, modèles 3D, textures, sons) est à télécharger sur gta6-mods.fr. Ici : le code des scripts.
 
