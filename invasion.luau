@@ -1,7 +1,6 @@
--- INVASION EXTRATERRESTRE pour GTA VI (VISE) - V1
---   9 (ou 9 du pave) : ouvrir / fermer le menu ; fleches + Entree pour choisir (manette : LB + croix haut, puis croix + A, B = fermer)
+-- INVASION EXTRATERRESTRE pour GTA VI (VISE) - V1.2
+--   il faut KIKI MENU (kiki_menu.luau) : F8 ouvre le menu
 --   Entree ou Espace pendant l'animation : passer directement a la guerre
-local KEY, KEY2 = 0x39, "NUMPAD9"
 local SON = "sounds/ovni/"
 
 type V3 = { number }
@@ -68,6 +67,118 @@ do
             end
         end
     end
+end
+---------------------------------------------------------------- lien avec KIKI MENU (kiki_menu.luau, obligatoire)
+-- le menu demande sa fiche a chaque mod et lui renvoie les choix du joueur
+local Kiki: any = { menu = false, ouvert = false, langue = 1, nom = "F8", lignes = function(): { any } return {} end, agir = {}, fiche = {} }
+do
+    local ID = "invasion"
+    local TOUCHES: { any } = { -- origine 0 : aucune touche tant que le joueur n'en choisit pas
+    }
+    local par_id: { [string]: any } = {}
+    for _, a in TOUCHES do
+        a.vk = a.origine
+        par_id[a.id] = a
+    end
+    pcall(function()
+        local s = vise.storage.get("raccourcis")
+        if type(s) == "table" then
+            for id, vk in s do
+                if par_id[id] ~= nil and type(vk) == "number" then
+                    par_id[id].vk = vk
+                end
+            end
+        end
+    end)
+    local function garder()
+        pcall(function()
+            local s = {}
+            for _, a in TOUCHES do
+                s[a.id] = a.vk
+            end
+            vise.storage.set("raccourcis", s)
+        end)
+    end
+    function Kiki.T(fr: string, en: string): string
+        return if Kiki.langue == 1 then fr else en
+    end
+    function Kiki.touche(id: string): boolean
+        local vk = par_id[id].vk
+        return Kiki.menu and not Kiki.ouvert and vk > 0 and vise.input.just_pressed(vk)
+    end
+    function Kiki.tenue(id: string): boolean
+        local vk = par_id[id].vk
+        return Kiki.menu and not Kiki.ouvert and vk > 0 and vise.input.is_down(vk)
+    end
+    local vu = 0
+    -- vrai quand la partie est vraiment a l'ecran : ecran allume et camera de jeu sur le joueur depuis 2 s (avant, un message passerait inapercu). A appeler 2 fois par seconde.
+    function Kiki.arrive(): boolean
+        local n = vise.native
+        local ok, moi = pcall(n.call, "PLAYER::PLAYER_PED_ID", "->h")
+        if not ok or type(moi) ~= "string" or not n.handle_valid(moi) then
+            vu = 0
+            return false
+        end
+        local a, x, y, z = pcall(n.call, "ENTITY::GET_ENTITY_COORDS", "h,b->v3", moi, true)
+        local b, cx, cy, cz = pcall(n.call, "CAMERA::GET_FINAL_RENDERED_CAM_COORD", "->v3")
+        local e1, allume = pcall(n.call, "CAMERA::IS_SCREEN_FADED_IN", "->b") -- ecran noir du chargement : non
+        local e2, enjeu = pcall(n.call, "CAMERA::IS_GAMEPLAY_CAM_RENDERING", "->b") -- camera d'arrivee en ville : non
+        local pres = a and b and type(x) == "number" and type(cx) == "number" and (x - cx) ^ 2 + (y - cy) ^ 2 + (z - cz) ^ 2 < 400 and not (e1 and allume == false) and not (e2 and enjeu == false)
+        vu = if pres then vu + 1 else 0
+        return vu >= 4
+    end
+    function Kiki.defaut(id: string): boolean
+        return par_id[id].vk == par_id[id].origine
+    end
+    local file: { any } = {}
+    local x: any = (vise :: any).exports
+    if type(x) == "table" then
+        x.provide("kiki." .. ID .. ".fiche", function(langue: number)
+            Kiki.langue = if langue == 2 then 2 else 1
+            local l = Kiki.lignes()
+            for _, a in TOUCHES do
+                table.insert(l, { id = "touche:" .. a.id, genre = "touche", texte = Kiki.T(a.fr, a.en), vk = a.vk, vide = a.origine == 0 })
+            end
+            local f = { v = 1, lignes = l }
+            for k, v in Kiki.fiche do
+                f[k] = if type(v) == "function" then v() else v
+            end
+            return f
+        end)
+        x.provide("kiki." .. ID .. ".agir", function(id: string, val: any)
+            table.insert(file, { id, val })
+        end)
+    end
+    local t = 0.0
+    function Kiki.vivre(dt: number) -- appele en premier a chaque image
+        t -= dt
+        if t <= 0 then
+            t = 0.05
+            Kiki.menu, Kiki.ouvert = false, false
+            if type(x) == "table" and x.has("kiki.menu") then
+                local ok, m = pcall(x.call, "kiki.menu")
+                if ok and type(m) == "table" then
+                    Kiki.menu, Kiki.ouvert, Kiki.langue, Kiki.nom = true, m.ouvert, m.langue, m.touche
+                end
+            end
+        end
+        while #file > 0 do
+            local q = table.remove(file, 1)
+            local id, val = q[1], q[2]
+            if string.sub(id, 1, 7) == "touche:" and par_id[string.sub(id, 8)] ~= nil and type(val) == "number" then
+                par_id[string.sub(id, 8)].vk = val
+                garder()
+            elseif id == "origine" then
+                for _, a in TOUCHES do
+                    a.vk = a.origine
+                end
+                garder()
+            elseif Kiki.agir[id] ~= nil then
+                Kiki.agir[id](val)
+            end
+        end
+    end
+    Kiki.absent = "needs the KIKI MENU mod (gta6-mods.fr) / il te faut le mod KIKI MENU (gta6-mods.fr)"
 end
 local function T(fr: string, en: string): string
     return if R.langue == 1 then fr else en
@@ -960,7 +1071,7 @@ local function commencer_guerre()
         call("ENTITY::SET_ENTITY_VISIBLE", "h,b->", mere.b.h, true)
     end
     charge_mere, gens_t, sirene_t, moteur_t, tir_t, rayon_t, mort_t = 0, 0, 0.5, 0, 0.3, 9, 0
-    dire(T("Survis ! Touche 9 : menu, pour arrêter l'invasion.", "Survive! Key 9: menu, to stop the invasion."))
+    dire(T("Survis ! Touche " .. Kiki.nom .. " : menu, pour arrêter l'invasion.", "Survive! Key " .. Kiki.nom .. ": menu, to stop the invasion."))
 end
 local function cible(): V3 -- un point au hasard tout autour du joueur, jamais sur lui
     for _ = 1, 6 do
@@ -1224,6 +1335,7 @@ local function vivre(dt: number)
         eclairer()
         if t > 9 then
             tout_arreter("invasion repoussee")
+            Kiki.fin(1)
         end
     end
 end
@@ -1245,89 +1357,77 @@ end)
 
 ---------------------------------------------------------------- menu
 do
-    local ouvert, ligne, anim = false, 1, 0.0
-    local polices: { [number]: number } = {}
-    local function police(px: number): number?
-        px = math.floor(px)
-        if polices[px] == nil then
-            polices[px] = vise.ui.load_font("sounds/ovni/ovni.ttf", px) or -1
+    local fini, dernier = 0, 0 -- chapitres termines : le menu montre le suivant
+    pcall(function()
+        local f = vise.storage.get("fini")
+        if type(f) == "number" and f >= 1 and f <= 1 and f % 1 == 0 then
+            dernier, fini = f, 1
         end
-        return if polices[px] >= 0 then polices[px] else nil
+    end)
+    Kiki.fiche = {
+        rubrique = "chapitres", titre = "Invasion", chapitres = 1,
+        etat = function() return if etat == "voyage" or etat == "retour" then "charge" else etat end,
+        en_cours = function() return 1 end,
+        fini = function() return fini end,
+        dernier = function() return dernier end,
+    }
+    Kiki.fin = function(n: number)
+        fini, dernier = fini + 1, n
+        pcall(vise.storage.set, "fini", n)
+        dire(if n < 1 then T("Chapitre " .. n .. " terminé. Le chapitre " .. (n + 1) .. " t'attend : touche " .. Kiki.nom .. ".", "Chapter " .. n .. " complete. Chapter " .. (n + 1) .. " awaits: key " .. Kiki.nom .. ".")
+            else T("Chapitre " .. n .. " terminé. Chapitre " .. (n + 1) .. " bientôt disponible.", "Chapter " .. n .. " complete. Chapter " .. (n + 1) .. " coming soon."), 8)
     end
-    local function action(): string
-        return if etat == "rien" then T("LANCER L'INVASION", "START THE INVASION")
-            elseif etat == "charge" then T("CHARGEMENT…", "LOADING…")
-            elseif etat == "film" then T("PASSER L'ANIMATION", "SKIP THE CUTSCENE")
-            elseif etat == "guerre" then T("ARRÊTER L'INVASION", "STOP THE INVASION")
-            else T("ILS S'EN VONT…", "THEY ARE LEAVING…")
-    end
-    local function lignes(): { { string } }
+    Kiki.lignes = function(): { any }
         return {
-            { action(), "" },
-            { T("Puissance", "Strength"), ({ T("Escadron (8)", "Squadron (8)"), T("Flotte (14)", "Fleet (14)"), T("Apocalypse (22)", "Apocalypse (22)") })[R.taille] },
-            { T("Moment", "Time of day"), ({ T("Crépuscule", "Dusk"), T("Nuit", "Night"), T("Ne rien changer", "Keep current") })[R.moment] },
-            { "Langue / Language", T("Français", "English") },
-            { T("Tout effacer", "Clear everything"), "" },
+            { id = "taille", genre = "choix", gris = etat ~= "rien", texte = T("puissance", "strength"), valeur = ({ T("Légère", "Light"), T("Forte", "Strong"), "Apocalypse" })[R.taille] },
+            { id = "moment", genre = "choix", gris = etat ~= "rien", texte = T("moment", "time of day"), valeur = ({ T("Crépuscule", "Dusk"), T("Nuit", "Night"), T("Ne rien changer", "Keep current") })[R.moment] },
+            { id = "effacer", ferme = true, texte = T("tout effacer", "clear everything"), aide = T("Si quelque chose reste bloqué dans le jeu", "If something is stuck in the game") },
         }
     end
-    local function changer(k: number)
-        local noms = { "", "taille", "moment", "langue" }
-        local n = noms[ligne]
-        if n ~= nil and n ~= "" then
-            local m = if n == "langue" then 2 else 3
+    local function changer(n: string, k: number)
+        if etat == "rien" then
             local r = R :: any
-            r[n] = (r[n] - 1 + k) % m + 1
+            r[n] = (r[n] - 1 + (if k == -1 then -1 else 1)) % 3 + 1
             vise.storage.set("reglages", R)
         end
     end
-    local function valider()
-        if ligne == 1 then
-            if etat == "rien" then
-                ouvert = false
-                lancer()
-            elseif etat == "film" then
-                ouvert = false
-                commencer_guerre()
-            elseif etat == "guerre" then
-                ouvert = false
-                arreter()
-            end
-        elseif ligne == 5 then
-            ouvert = false
-            tout_arreter("menu")
-        else
-            changer(1)
+    Kiki.agir.taille = function(k)
+        changer("taille", k)
+    end
+    Kiki.agir.moment = function(k)
+        changer("moment", k)
+    end
+    Kiki.agir.lancer = function(n)
+        if etat == "rien" then
+            
+            lancer()
         end
     end
-    local bloques: { number } = {}
-    for _, n in { "INPUT_PHONE", "INPUT_CELLPHONE_UP", "INPUT_CELLPHONE_DOWN", "INPUT_CELLPHONE_LEFT", "INPUT_CELLPHONE_RIGHT", "INPUT_CELLPHONE_SELECT", "INPUT_CELLPHONE_CANCEL", "INPUT_JUMP", "INPUT_ENTER", "INPUT_CHARACTER_WHEEL", "INPUT_HUD_SPECIAL", "INPUT_SPRINT", "INPUT_REVEAL_HUD", "INPUT_SELECT_RADAR_MODE", "INPUT_EXPAND_RADAR", "INPUT_REGULAR_RADAR", "INPUT_MULTIPLAYER_INFO", "INPUT_FRONTEND_DOWN", "INPUT_FRONTEND_UP" } do
-        table.insert(bloques, vise.joaat(n))
+    Kiki.agir.passer = function()
+        if etat == "film" then
+            commencer_guerre()
+        end
     end
+    Kiki.agir.arreter = arreter
+    Kiki.agir.effacer = function()
+        tout_arreter("menu")
+    end
+    local attente, accueil = 0.0, false
     vise.on_tick(function(dt: number)
         local I = vise.input
-        if I.just_pressed(KEY) or I.just_pressed(KEY2) or (I.pad_is_down("LB") and I.pad_just_pressed("DPAD_UP")) then
-            ouvert = not ouvert
-        elseif etat == "film" and not ouvert and t > 1 and (I.just_pressed("ENTER") or I.just_pressed("SPACE") or I.pad_just_pressed("A")) then
-            commencer_guerre()
-        elseif ouvert then
-            for _, a in bloques do
-                call("PAD::DISABLE_CONTROL_ACTION", "i32,u32,b->", 0, a, false)
-            end
-            if I.just_pressed("DOWN") or I.pad_just_pressed("DPAD_DOWN") then
-                ligne = ligne % 5 + 1
-            elseif I.just_pressed("UP") or I.pad_just_pressed("DPAD_UP") then
-                ligne = (ligne - 2) % 5 + 1
-            elseif I.just_pressed("RIGHT") or I.pad_just_pressed("DPAD_RIGHT") then
-                changer(1)
-            elseif I.just_pressed("LEFT") or I.pad_just_pressed("DPAD_LEFT") then
-                changer(-1)
-            elseif I.just_pressed("ENTER") or I.pad_just_pressed("A") then
-                valider()
-            elseif I.just_pressed("BACKSPACE") or I.pad_just_pressed("B") then
-                ouvert = false
+        Kiki.vivre(dt)
+        R.langue = Kiki.langue
+        attente += dt
+        if not accueil and attente > 0.5 and vise.native.available() then
+            attente = 0
+            accueil = Kiki.arrive()
+            if accueil and not Kiki.menu then
+                pcall((vise :: any).subtitle.show, "Invasion " .. Kiki.absent, 15000)
             end
         end
-        anim = math.clamp(anim + (if ouvert then dt else -dt) * 6, 0, 1)
+        if etat == "film" and not Kiki.ouvert and t > 1 and (I.just_pressed("ENTER") or I.just_pressed("SPACE") or I.pad_just_pressed("A")) then
+            commencer_guerre()
+        end
         bandes = math.clamp(bandes + (if etat == "film" then dt else -dt) * 1.4, 0, 1)
     end)
     local ok_ui, UI = pcall(function(): any
@@ -1339,7 +1439,7 @@ do
         vise.on_tick(function(dt: number) -- pas au chargement : le jeu doit etre pret a afficher
             local avant = attente
             attente += dt
-            if (avant < 4 and attente >= 4) or vise.input.just_pressed(KEY) or vise.input.just_pressed(KEY2) then
+            if avant < 4 and attente >= 4 then
                 dire("Invasion: install the full VISE 1.1.0, then restart the game / Installe VISE 1.1.0 en entier, puis relance le jeu", 15)
             end
         end)
@@ -1347,11 +1447,40 @@ do
     end
     menu_ok = true
     local D2 = UI.draw
-    local image: any = nil
+    local panne_ui = false
+-- Certaines lettres (e, o, i, u, a avec accent circonflexe, majuscules accentuees, guillemets) manquent dans la police du jeu.
+-- Les demander fait refabriquer la police en pleine partie, et le jeu peut planter : on ecrit la lettre simple et on pose l'accent nous-memes.
+local LETTRES: { [string]: string } = {
+    ["À"] = "A", ["Â"] = "A^", ["Ä"] = "A", ["Ç"] = "C", ["É"] = "E", ["È"] = "E", ["Ê"] = "E^", ["Ë"] = "E", ["Î"] = "I^", ["Ï"] = "I",
+    ["Ô"] = "O^", ["Ö"] = "O", ["Ù"] = "U", ["Û"] = "U^", ["Ü"] = "U", ["â"] = "a^", ["ê"] = "e^", ["ë"] = "e", ["î"] = "i^", ["ï"] = "i",
+    ["ô"] = "o^", ["ù"] = "u", ["û"] = "u^", ["Œ"] = "OE", ["œ"] = "oe", ["«"] = '"', ["»"] = '"',
+}
+local function ecrire(D: any, s: string, x: number, y: number, o: any)
+    local sur, chapeaux = "", {}
+    for c in string.gmatch(s, "[\0-\127\194-\244][\128-\191]*") do
+        local r = if #c == 1 or D.text_ready(c) then c else (LETTRES[c] or "?")
+        if #r == 2 and string.sub(r, 2) == "^" then
+            r = string.sub(r, 1, 1)
+            table.insert(chapeaux, { sur, r })
+        end
+        sur ..= r
+    end
+    D.text(sur, x, y, o)
+    if #chapeaux > 0 then
+        local px = o.size
+        local w = D.measure(sur, px, o.bold)
+        local x0 = if o.align == "center" then x - w / 2 elseif o.align == "right" then x - w else x
+        for _, q in chapeaux do
+            local haut = string.upper(q[2]) == q[2]
+            local cx = x0 + D.measure(q[1], px, o.bold) + D.measure(q[2], px, o.bold) / 2
+            D.text("^", cx, y + px * (if haut then -0.2 else 0.02), { size = px * 0.8, bold = o.bold, align = "center", color = o.color })
+        end
+    end
+end
     local function centre(s: string, y: number, px: number, a: number)
         local x = D2.width() / 2
-        D2.text(s, x + 2, y + 2, { size = px, align = "center", color = { 0, 0, 0, a * 0.8 } })
-        D2.text(s, x, y, { size = px, align = "center", color = { 225, 245, 255, a } })
+        ecrire(D2, s, x + 2, y + 2, { size = px, align = "center", color = { 0, 0, 0, a * 0.8 } })
+        ecrire(D2, s, x, y, { size = px, align = "center", color = { 225, 245, 255, a } })
     end
     UI.hud(function(_dt: number)
         local w, h = D2.width(), D2.height()
@@ -1366,39 +1495,13 @@ do
         if info_t > 0 then
             centre(info, h * 0.86, 28, min(1, info_t))
         end
-        if anim <= 0 then
-            return
-        end
-        if image == nil then
-            image = D2.picture("sounds/ovni/menu.png") or false
-        end
-        local a = doux(anim)
-        local x, y, lw, lh, th = 60 - (1 - a) * 60, 150, 470, 52, 104
-        D2.rect(x, y, lw, th, { 5, 13, 18, 0.94 * a })
-        if image then
-            D2.image(image, x, y, lw, th, { 255, 255, 255, a })
-        end
-        D2.rect(x, y + th - 3, lw, 3, { 90, 242, 255, a })
-        for i, l in lignes() do
-            local yy = y + th + (i - 1) * lh
-            local s = i == ligne
-            D2.rect(x, yy, lw, lh, if s then { 80, 230, 255, 0.95 * a } else { 5, 10, 13, 0.84 * a })
-            local c = if s then { 5, 12, 16, a } else { 240, 245, 248, a }
-            D2.text(l[1], x + 20, yy + 11, { size = 25, bold = i == 1, color = c })
-            if l[2] ~= "" then
-                D2.text(if s then "<  " .. l[2] .. "  >" else l[2], x + lw - 20, yy + 11, { size = 25, align = "right", color = c })
-            end
-        end
-        local yb = y + th + 5 * lh
-        D2.rect(x, yb, lw, 34, { 5, 13, 18, 0.94 * a })
-        D2.text(T("Flèches : choisir    Entrée : valider    9 : fermer", "Arrows: select    Enter: confirm    9: close"), x + 20, yb + 7, { size = 17, color = { 150, 195, 208, a } })
     end)
     vise.on_tick(function(dt: number)
         local ok, pourquoi = pcall(UI.tick, dt)
-        if not ok and image ~= false then
-            image = false
+        if not ok and not panne_ui then
+            panne_ui = true
             vise.log("ovni: affichage du menu " .. tostring(pourquoi))
         end
     end)
 end
-vise.log("ovni: V1 prete, touche 9")
+vise.log("ovni: V1.2 prete")
