@@ -962,6 +962,7 @@ function J.labyrinthe()
     local ouvert, prise = 0.0, false
     while not prise do -- l'armurerie
         local x, y = J.pas()
+        if y < 8.6 and math.abs(x) < 4 then J.placer(0, 12, 0, -pi / 2) y = 12 end -- jamais enferme dans le bloc
         if ouvert <= 0 and dist(x, y, 8.4, 14.2) < 1.7 then
             U.touche = T("E : ouvrir le casier", "E: open the locker")
             if J.presse() then ouvert = 0.001 U.bruit("c3_porte", O[1] + 8.4, O[2] + 15, O[3] + 1.3, 0.9) end
@@ -1648,7 +1649,7 @@ function C3.partir(depuis: number)
             en_haut(0, 12) J.charger_a() U.attendre(40)
             if depuis >= 2 then J.armer() end
             if depuis >= 3 then J.oter_a() J.charger_b() U.attendre(40) end
-            if depuis <= 2 then jouable(0, if depuis == 2 then 12 else 7, 0) C3.partie = 1 J.labyrinthe() else N.portes[7].ferme = false jouable(-8, 53, 0) end
+            if depuis <= 2 then N.porte(N.portes[1], 0) jouable(0, 12, -pi / 2) C3.partie = 1 J.labyrinthe() else N.portes[7].ferme = false jouable(-8, 53, 0) end
             C3.partie = 2 J.laboratoire() J.cite() J.portails()
         else
             J.charger_a() U.attendre(40) J.oter_a() J.charger_b() U.attendre(40) J.oter_b() J.charger_c() U.attendre(40) J.armer() jouable(COEUR[1], COEUR[2] - 18, 0)
