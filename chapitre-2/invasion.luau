@@ -1,4 +1,4 @@
--- INVASION EXTRATERRESTRE pour GTA VI (VISE) - V2 : chapitre 1, l'invasion / chapitre 2, la traque
+-- INVASION EXTRATERRESTRE pour GTA VI (VISE) - V1.3 : le script commun. Chapitre 1 complet ; les pieces 3D du chapitre 2 et le chapitre 3 sont des mods a part
 --   il faut KIKI MENU (kiki_menu.luau) : F8 ouvre le menu
 --   Entree ou Espace pendant l'animation : passer directement a la guerre
 local SON = "sounds/ovni/"
@@ -3649,9 +3649,21 @@ end
 vise.on_unload(function()
     tout_arreter("mod arrete")
 end)
+local BASE = { petit = true, anneau = true, mere_haut = true, mere_bas = true, tir = true, rayon = true, grand = true } -- pieces du chapitre 1
+local function a_ch2(): boolean -- les pieces du chapitre 2 (mod a part) sont-elles installees ?
+    local ok, oui = call("STREAMING::IS_MODEL_VALID", "u64->b", modele.plasma)
+    return ok and oui == true
+end
 local function pret(): boolean -- tout est la ? sinon dire clairement quoi faire
+    if R.chapitre == 2 and not a_ch2() then
+        dire(T("Chapitre 2 pas installé : télécharge « La Traque » sur gta6-mods.fr, puis relance le jeu.", "Chapter 2 is not installed: download 'La Traque' on gta6-mods.fr, then restart the game."), 12)
+        return false
+    end
     local n, total, manque = 0, 0, ""
     for nom, m in modele do
+        if R.chapitre ~= 2 and not BASE[nom] then
+            continue
+        end
         total += 1
         local ok, yes = call("STREAMING::IS_MODEL_VALID", "u64->b", m)
         if not ok or yes == true then
@@ -4380,24 +4392,60 @@ end)
 
 ---------------------------------------------------------------- menu
 do
+    -- le chapitre 3 vit dans son propre fichier (invasion_ch3.luau) ; ici on ne fait que le lien avec le menu
+    local X3: any = (vise :: any).exports
+    local c3 = { la = false, etat = "rien", finis = nil } :: any
+    local c2, c2_t = false, 0.0
+    if type(X3) == "table" then
+        X3.provide("ovni.base", function() return 3 end) -- les chapitres 2 et 3 verifient que le chapitre 1 est la
+    end
+    local function voir2(dt: number)
+        c2_t -= dt
+        if not c2 and c2_t <= 0 and vise.native.available() then
+            c2_t = 2.0
+            c2 = a_ch2()
+        end
+    end
+    local function voir3()
+        c3.la = type(X3) == "table" and X3.has("ovni3.etat")
+        local ok, q = false, nil :: any
+        if c3.la then
+            ok, q = pcall(X3.call, "ovni3.etat", R.langue)
+        end
+        if not ok or type(q) ~= "table" then
+            c3.la, c3.etat, c3.finis = false, "rien", nil
+            return
+        end
+        c3.etat = q.etat
+        if c3.finis ~= nil and q.finis > c3.finis then
+            Kiki.fin(3)
+        end
+        c3.finis = q.finis
+    end
+    local function agir3(id: string)
+        if c3.la then
+            pcall(X3.call, "ovni3.agir", id)
+        end
+    end
     local fini, dernier = 0, 0 -- chapitres termines : le menu montre le suivant
     pcall(function()
         local f = vise.storage.get("fini")
-        if type(f) == "number" and f >= 1 and f <= 2 and f % 1 == 0 then
+        if type(f) == "number" and f >= 1 and f <= 3 and f % 1 == 0 then
             dernier, fini = f, 1
         end
     end)
     Kiki.fiche = {
-        rubrique = "chapitres", titre = "Invasion", chapitres = 2,
-        etat = function() return if etat == "voyage" or etat == "retour" then "charge" else etat end,
-        en_cours = function() return chap end,
+        rubrique = "chapitres", titre = "Invasion", chapitres = function() return if c3.la then 3 elseif c2 then 2 else 1 end,
+        etat = function() return if c3.etat ~= "rien" then c3.etat elseif etat == "voyage" or etat == "retour" then "charge" else etat end,
+        en_cours = function() return if c3.etat ~= "rien" then 3 else chap end,
         fini = function() return fini end,
         dernier = function() return dernier end,
     }
     Kiki.fin = function(n: number)
         fini, dernier = fini + 1, n
         pcall(vise.storage.set, "fini", n)
-        dire(if n < 2 then T("Chapitre " .. n .. " terminé. Le chapitre " .. (n + 1) .. " t'attend : touche " .. Kiki.nom .. ".", "Chapter " .. n .. " complete. Chapter " .. (n + 1) .. " awaits: key " .. Kiki.nom .. ".")
+        dire(if n == 1 and not c2 or n == 2 and not c3.la then T("Chapitre " .. n .. " terminé. Le chapitre " .. (n + 1) .. " est sur gta6-mods.fr.", "Chapter " .. n .. " complete. Chapter " .. (n + 1) .. " is on gta6-mods.fr.")
+            elseif n < 3 then T("Chapitre " .. n .. " terminé. Le chapitre " .. (n + 1) .. " t'attend : touche " .. Kiki.nom .. ".", "Chapter " .. n .. " complete. Chapter " .. (n + 1) .. " awaits: key " .. Kiki.nom .. ".")
             else T("Chapitre " .. n .. " terminé. Chapitre " .. (n + 1) .. " bientôt disponible.", "Chapter " .. n .. " complete. Chapter " .. (n + 1) .. " coming soon."), 8)
     end
     Kiki.lignes = function(): { any }
@@ -4421,19 +4469,31 @@ do
         changer("moment", k)
     end
     Kiki.agir.lancer = function(n)
-        if etat == "rien" then
+        if n == 3 then
+            if etat == "rien" then
+                agir3("lancer")
+            end
+        elseif etat == "rien" and c3.etat == "rien" then
             R.chapitre = if n == 2 then 2 else 1
             vise.storage.set("reglages", R)
             lancer()
         end
     end
     Kiki.agir.passer = function()
+        agir3("passer")
         if etat == "film" then
             commencer_guerre()
         end
     end
-    Kiki.agir.arreter = arreter
+    Kiki.agir.arreter = function(n: any)
+        if c3.etat ~= "rien" then
+            agir3("arreter")
+        else
+            arreter(n)
+        end
+    end
     Kiki.agir.effacer = function()
+        agir3("arreter")
         if etat == "guerre" or etat == "depart" or not Ch2.rentrer(false) then
             tout_arreter("menu")
         end
@@ -4443,6 +4503,8 @@ do
         local I = vise.input
         Kiki.vivre(dt)
         R.langue = Kiki.langue
+        voir2(dt)
+        voir3()
         attente += dt
         if not accueil and attente > 0.5 and vise.native.available() then
             attente = 0
@@ -4542,4 +4604,4 @@ end
         end
     end)
 end
-vise.log("ovni: V2 prete")
+vise.log("ovni: V1.3 prete")
