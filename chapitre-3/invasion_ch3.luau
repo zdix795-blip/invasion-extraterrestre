@@ -216,6 +216,7 @@ function U.controle(on: boolean)
 end
 -- sons : « suivis » restent devant la camera ; « poses » sont a un endroit
 function U.son(nom: string, vol: number?): any
+    local k = string.match(nom, "^cri(%d)$") if k then nom = "cri_" .. (if POSE.who == "lucia" then "f" else "h") .. k end -- la voix du personnage joue
     local q = { U.p[1] - sin(U.cap) * 30, U.p[2] + cos(U.cap) * 30, U.p[3] }
     local id = vise.audio.play_at("sounds/ovni/" .. nom .. ".wav", q[1], q[2], q[3], { volume = vol or 1, near = 200, far = 400 })
     if id then U.sons[id] = true end
@@ -721,7 +722,7 @@ function J.toucher(m: any)
     if m.vie <= 0 then return end
     m.vie -= 1 m.recul = 0.25 m.vu = true m.dort = false
     if m.vie <= 0 then
-        U.bruit(if m.g == "chir" then "agonie" else "cri2", O[1] + m.x, O[2] + m.y, O[3] + 1.5, 1, 4, 50)
+        U.bruit(if m.g == "chir" then "agonie" else "hurle2", O[1] + m.x, O[2] + m.y, O[3] + 1.5, 1, 4, 50)
         U.jouer(m.s, 0) m.s.k = nil m.f = 0.0
         if J.at and J.at.m == m then J.at.m = nil U.jouer(J.at, 0) J.at.k = nil end
         m.fin = if m.g == "chir" then J.cf elseif m.g == "fauch" then J.fd else nil
@@ -1719,4 +1720,26 @@ do
             elseif id == "arreter" then if C3.etat ~= "rien" then C3.stop = true end end
         end)
     end
+end
+-- prevenir le joueur si le chapitre 1 (le script commun) n'est pas installe
+do
+    local X: any = (vise :: any).exports
+    local n = vise.native
+    local att, vu, dit = 0.0, 0, false
+    vise.on_tick(function(dt: number)
+        att += dt
+        if dit or att < 0.5 or not n.available() then return end
+        att = 0
+        local ok, p = pcall(n.call, "PLAYER::PLAYER_PED_ID", "->h")
+        if not ok or type(p) ~= "string" or not n.handle_valid(p) then vu = 0 return end
+        local _, ecran = pcall(n.call, "CAMERA::IS_SCREEN_FADED_IN", "->b")
+        local _, jeu = pcall(n.call, "CAMERA::IS_GAMEPLAY_CAM_RENDERING", "->b")
+        vu = if ecran == false or jeu == false then 0 else vu + 1
+        if vu < 6 then return end
+        dit = true
+        if not (type(X) == "table" and X.has("ovni.base")) then
+            vise.log("C3: il manque Invasion extraterrestre V1.3")
+            pcall((vise :: any).subtitle.show, "Invasion - chapitre 3: install \"Invasion extraterrestre\" V1.3 (gta6-mods.fr) / installe « Invasion extraterrestre » V1.3 (gta6-mods.fr)", 15000)
+        end
+    end)
 end
